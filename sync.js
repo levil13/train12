@@ -172,10 +172,11 @@
     }
     if (!ui.pill) {
       ui.pill = el('button', { type: 'button', className: 'sync-pill no-print', hidden: true });
-      ui.pill.onclick = () => { if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+      ui.pill.onclick = () => { const b = document.getElementById('sync-box'); if (!b) return; const d = b.closest('details'); if (d) d.open = true; b.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
       document.body.append(ui.pill);
     }
     if (!box) { paint(); return; }
+    if (!cfg) { const d = box.closest('details'); if (d) d.open = true; }   // новое устройство: сразу показать форму подключения
     box.replaceChildren();
     box.append(el('h3', { textContent: 'Синхронизация с GitHub' }));
     ui.status = el('span', { id: 'sync-status', className: 'status' });
