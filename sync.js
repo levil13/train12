@@ -75,13 +75,13 @@
     if (busy) { again = true; return; }
     busy = true; clearTimeout(timer); timer = null; show('work');
     try {
-      let needPull = !!opts.pull || !meta().sha, ok = false;
+      let needPull = !!opts.pull || !meta().sha, ok = false, pulledAny = false;
       for (let i = 0; i < 5 && !ok; i++) {
         const startRev = rev, local = page.get();
         let sha = meta().sha, out = local;
         if (needPull) {
           const remote = await pull();
-          lastPull = Date.now(); sha = remote.sha;
+          lastPull = Date.now(); sha = remote.sha; pulledAny = true;
           if (remote.state) {
             out = page.merge(local, remote.state);
             if (stable(out) !== stable(local)) {
@@ -100,6 +100,7 @@
         setMeta(j.content && j.content.sha, rev !== startRev); ok = true;
       }
       if (!ok) throw { msg: 'Не удалось согласовать изменения. Повторю позже.' };
+      if (pulledAny && page.pulled) { try { page.pulled(); } catch (e) {} }
       show(meta().dirty ? 'pending' : 'ok');
     } catch (e) {
       if (e && e.net) show('offline');
@@ -111,6 +112,17 @@
     }
   }
   function schedule(ms) { clearTimeout(timer); timer = setTimeout(() => sync(), ms); }
+
+  /* Прочитать другой JSON-файл из репозитория данных (только чтение).
+     undefined — синхронизация не подключена, null — файла нет. */
+  async function read(path) {
+    if (!cfg) return undefined;
+    const r = await api('GET', '/contents/' + path);
+    if (r.status === 404) return null;
+    if (!r.ok) throw httpErr(r);
+    const j = await r.json();
+    try { return JSON.parse(dec(j.content)); } catch (e) { throw { msg: 'Файл ' + path + ' в репозитории повреждён.' }; }
+  }
 
   /* Страница вызывает это после каждого локального сохранения. */
   function touch() {
@@ -228,7 +240,8 @@
   }
 
   /* opts: file — имя файла в репозитории; get() — снимок состояния; merge(local, remote) — слияние;
-     apply(state) — принять слитое состояние и перерисовать страницу. */
+     apply(state) — принять слитое состояние и перерисовать страницу; pulled() — необязательный,
+     вызывается после успешного чтения из репозитория. */
   function init(opts) {
     page = opts; loadCfg();
     current = cfg ? ['work', TEXT.work, PILL.work] : ['off', TEXT.off];
@@ -248,5 +261,5 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  window.TrainSync = { init, touch };
+  window.TrainSync = { init, touch, read };
 })();
